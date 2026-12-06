@@ -7,16 +7,15 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Config;
 use Misaf\VendraDeveloperLogins\Support\DeveloperLoginsRegistrar;
 use Misaf\VendraPermission\Models\Role;
-use Misaf\VendraTenant\Models\Tenant;
 use Misaf\VendraUser\Models\User;
 
 beforeEach(function (): void {
-    Tenant::factory()->enabled()->create()->makeCurrent();
+    makeCurrentTestTenant();
 });
 
 it('registers developer logins only on configured panels', function (): void {
     expect(Filament::getPanel('admin')->hasPlugin('filament-developer-logins'))->toBeTrue()
-        ->and(Filament::getPanel('user')->hasPlugin('filament-developer-logins'))->toBeFalse();
+        ->and(Filament::getPanels())->not->toHaveKey('user');
 });
 
 it('builds the upstream plugin with the Vendra user model', function (): void {
@@ -29,35 +28,35 @@ it('builds the upstream plugin with the Vendra user model', function (): void {
         ->and($plugin->getEnabled())->toBeFalse();
 });
 
-it('provides only users assigned to the configured super admin role', function (): void {
+it('provides only users assigned to the configured admin role', function (): void {
     $role = Role::factory()->forGuard('web')->create([
-        'name' => Config::string('vendra-permission.super_admin_role'),
+        'name' => Config::string('vendra-permission.admin_role'),
     ]);
 
-    $superAdmin = User::factory()->create();
-    $superAdmin->assignRole($role);
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
 
     User::factory()->create();
 
     expect(DeveloperLoginsRegistrar::users())->toBe([
-        $superAdmin->username => $superAdmin->email,
+        $admin->username => $admin->email,
     ])->and(DeveloperLoginsRegistrar::hasUsers())->toBeTrue();
 });
 
 it('returns no developer logins when the configured role does not exist', function (): void {
     Config::set('vendra-developer-logins.role', 'missing-role');
 
-    expect(DeveloperLoginsRegistrar::users())->toBe([])
+    expect(DeveloperLoginsRegistrar::users())->toBeEmpty()
         ->and(DeveloperLoginsRegistrar::hasUsers())->toBeFalse();
 });
 
 it('omits users when configured login attributes are not strings', function (): void {
     $role = Role::factory()->forGuard('web')->create([
-        'name' => Config::string('vendra-permission.super_admin_role'),
+        'name' => Config::string('vendra-permission.admin_role'),
     ]);
 
     User::factory()->create()->assignRole($role);
     Config::set('vendra-developer-logins.label_column', 'id');
 
-    expect(DeveloperLoginsRegistrar::users())->toBe([]);
+    expect(DeveloperLoginsRegistrar::users())->toBeEmpty();
 });
